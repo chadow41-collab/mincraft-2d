@@ -28,7 +28,7 @@ Chaque tribu possède quatre habitants contrôlés par une simulation locale. Il
 - **1 à 9** : sélectionner un emplacement de la barre d'objets.
 - **Molette** : zoomer/dézoomer.
 - Les boutons permettent de mettre en pause, accélérer la simulation, suivre le joueur ou afficher le sous-sol.
-- Les recettes rapides permettent de fabriquer des planches, torches, pioche et épée.
+- Les recettes rapides permettent de fabriquer des planches, torches, pioche, épée, hache, pelle et houe.
 
 ## Le monde
 
