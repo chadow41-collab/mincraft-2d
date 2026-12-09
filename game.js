@@ -90,7 +90,15 @@ function loadSave(){
   if(Array.isArray(data.tribeData)&&data.tribeData.length===tribeData.length)tribeData.forEach((t,i)=>Object.assign(t,data.tribeData[i]));
   day=data.day||1;clock=Number.isFinite(data.clock)?data.clock:clock;oreMined=data.oreMined||0;builds=data.builds||0;
   lastRaidDay=data.lastRaidDay||1;warActive=!!data.warActive;
-  agents.forEach(a=>{a.thinkTimer=Math.min(a.thinkTimer||0,20);a.dead=a.hp<=0;});
+  agents.forEach((a,i)=>{
+   a.thinkTimer=Math.min(a.thinkTimer||0,20);a.dead=a.hp<=0;
+   a.leader=i%4===0;a.role=a.role||['mineur','récolteur','bâtisseur','garde'][i%4];
+   a.homeX=a.homeX||tribeHomes[a.tribe]*BASE;a.job=a.job||'idle';
+   a.goalX=Number.isFinite(a.goalX)?a.goalX:a.x;
+   a.targetTribe=a.targetTribe===undefined?null:a.targetTribe;
+   a.targetX=a.targetX===undefined?null:a.targetX;a.targetY=a.targetY===undefined?null:a.targetY;
+   a.attackCooldown=a.attackCooldown||0;a.work=a.work||0;
+  });
  }catch(error){console.warn('Sauvegarde locale ignorée',error);}
 }
 function saveGame(){
@@ -100,7 +108,7 @@ function saveGame(){
 loadSave();
 window.addEventListener('beforeunload',saveGame);
 const say=(name,text,color='#b9c9de')=>{
- chat.push({name,text,color,time:Math.floor(clock/60)+':'+String(clock%60).padStart(2,'0')});
+ chat.push({name,text,color,time:String(Math.floor(clock/60)%24).padStart(2,'0')+':'+String(Math.floor(clock%60)).padStart(2,'0')});
  if(chat.length>70)chat.shift();drawChat();
 };
 function tribeTalk(a){
@@ -346,7 +354,15 @@ function fight(a,b){
  effects.push({x:b.x,y:b.y,text:'-'+damage,life:38,color:'#ff8a78'});
  b.vx+=(b.x<a.x?-1:1)*1.5;b.vy=-1.9;
  a.state='Combat · '+tribeDefs[b.tribe].name;b.state='Sous attaque';
- if(b.hp<=0)killAgent(b,a);
+ if(b.hp<=0){killAgent(b,a);return;}
+ // Anyone attacked tries to fight back, even a miner or a builder.
+ if(b.attackCooldown<=1&&b.hp>0){
+  b.attackCooldown=2;b.flash=8;
+  const counter=rnd(3,8)+(b.role==='garde'?2:0);
+  a.hp=Math.max(0,a.hp-counter);
+  effects.push({x:a.x,y:a.y,text:'-'+counter,life:34,color:'#ffd16f'});
+  if(a.hp<=0)killAgent(a,b);
+ }
 }
 function updateRaid(a){
  const targetId=a.targetTribe;if(targetId===null)return;
