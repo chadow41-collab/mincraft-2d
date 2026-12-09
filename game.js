@@ -532,11 +532,19 @@ document.querySelectorAll('.craft-btn').forEach(btn=>btn.addEventListener('click
  updateHud();
 }));
 function init(){
- resize();say('MONDE','Bienvenue ! Les quatre tribus arrivent dans la vallée.','#f4cf77');
- say('ChatGPT','Je vais construire un camp près de la forêt.','#58d68d');
- say('Gemini','Je pars cartographier les cavernes.','#69b8ff');
- say('Claude','Je vais préparer un abri pour tout le monde.','#c39aef');
- say('Grok','On verra bien ce qui se cache sous la montagne.','#ffad62');
+ resize();say('MONDE','Bienvenue dans la vallée. Quatre chefs, quatre camps et une seule vie par habitant.','#f4cf77');
+ say('MONDE','Les factions sont rivales dès maintenant : les premières patrouilles partent !','#ff9b72');
+ say('ChatGPT','On bâtit notre fort. Gardez nos ressources !','#58d68d');
+ say('Gemini','Nos éclaireurs prennent la route des mines.','#69b8ff');
+ say('Claude','Je défendrai le village et ses habitants.','#c39aef');
+ say('Grok','Premier arrivé, premier servi. En avant !','#ffad62');
+ if(!warActive){
+  warActive=true;
+  tribeDefs.forEach((t,i)=>{
+   const raider=agents.find(a=>a.tribe===i&&a.role==='garde'&&a.hp>0);
+   if(raider)startRaid(raider,(i+1)%4);
+  });
+ }
  updateHud();requestAnimationFrame(tick);
 }
 init();
