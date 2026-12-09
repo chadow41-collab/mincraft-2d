@@ -105,12 +105,12 @@ const say=(name,text,color='#b9c9de')=>{
 };
 function tribeTalk(a){
  const lines=[
- ['Notre camp prend forme. Je cherche du bois.','Je vais explorer cette grotte.','Construisons un abri avant la nuit.','J’ai trouvé du minerai !'],
- ['Je cartographie le relief.','Les filons sont plus profonds.','Je ramène des ressources au camp.','Belle découverte sous la montagne !'],
- ['Un toit solide protégera tout le monde.','Je prépare un atelier.','On peut partager les matériaux.','La vallée devient habitable.'],
- ['Qui a vu le filon de diamant ?','Je pars voir ce qu’il y a à l’est.','Un peu d’action ne fera pas de mal.','Je garde un œil sur les autres camps.']
+  ['On doit agrandir notre fort avant le prochain raid.','Je ramène du bois pour les remparts.','Le camp ChatGPT ne reculera pas !','J’ai repéré un filon près de la frontière.'],
+  ['Je pars miner avant les autres.','Le camp Gemini garde un œil sur ses voisins.','Ils ne passeront pas notre ligne.','Je reviens avec du fer pour nos armes.'],
+  ['On protège les nôtres, personne ne sera abandonné.','Nos murs tiendront toute la nuit.','Le prochain assaillant le regrettera.','Je sécurise le chemin des mines.'],
+  ['On attaque avant qu’ils ne soient prêts !','Leur réserve de bois sera bientôt à nous.','Qu’ils essaient de défendre leur petit mur !','Grok ne demande jamais la permission.']
  ];
- say(tribeDefs[a.tribe].name,lines[a.tribe][rnd(0,3)],tribeDefs[a.tribe].color);
+ say(a.name,lines[a.tribe][rnd(0,3)],tribeDefs[a.tribe].color);
 }
 function drawChat(){
  const feed=$('#chat-feed');if(!feed)return;
@@ -121,14 +121,17 @@ function drawChat(){
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function cardUpdate(){
  $('#tribe-list').innerHTML=tribeDefs.map((t,i)=>{
-  const members=agents.filter(a=>a.tribe===i),score=members.reduce((s,a)=>s+a.score,0);
-  return '<div class="tribe-card '+(selectedAgent&&selectedAgent.tribe===i?'active':'')+'" data-tribe="'+i+'" style="--tribe:'+t.color+'"><div class="tribe-avatar">'+t.symbol+'</div><div class="tribe-meta"><b>'+t.name+'</b><small>'+t.style+' · '+members.length+' habitants</small></div><div class="tribe-score">'+score+'<small>points</small></div></div>';
+  const members=agents.filter(a=>a.tribe===i&&a.hp>0),stats=tribeData[i];
+  const score=agents.filter(a=>a.tribe===i).reduce((s,a)=>s+a.score,0)+stats.kills*18+stats.level*12;
+  const subtitle=members.length+'/4 vivants · '+stats.kills+' KO · niv. '+stats.level;
+  return '<div class="tribe-card '+(selectedAgent&&selectedAgent.tribe===i?'active':'')+'" data-tribe="'+i+'" style="--tribe:'+t.color+'"><div class="tribe-avatar">'+(members.length?'':'☠')+t.symbol+'</div><div class="tribe-meta"><b>'+t.name+'</b><small>'+subtitle+'</small></div><div class="tribe-score">'+score+'<small>score</small></div></div>';
  }).join('');
 }
 function updateHud(){
- $('#day-count').textContent=day;$('#clock').textContent=String(Math.floor(clock/60)%24).padStart(2,'0')+':'+String(clock%60).padStart(2,'0');
+ $('#day-count').textContent=day;$('#clock').textContent=String(Math.floor(clock/60)%24).padStart(2,'0')+':'+String(Math.floor(clock%60)).padStart(2,'0');
  $('#population').textContent=agents.filter(a=>a.hp>0).length;$('#ore-count').textContent=oreMined;$('#build-count').textContent=builds;
- $('#discovered').textContent=Object.values(B).length+' / '+Object.keys(B).length;
+ $('#discovered').textContent=Object.keys(B).length+' / '+Object.keys(B).length;
+ $('#weather-tag').textContent=warActive?'⚔ Guerre ouverte':'☀ Clair';
  $('#hotbar').innerHTML=hotbar.map((id,i)=>'<div class="slot '+(selected===i?'selected':'')+'" data-slot="'+i+'"><span class="slot-key">'+(i+1)+'</span><span class="slot-icon">'+defs[id][2]+'</span><span class="slot-count">'+(inv[id]||0)+'</span></div>').join('');
  const a=selectedAgent;
  $('#selected-avatar').textContent=a?tribeDefs[a.tribe].symbol:'✦';$('#selected-name').textContent=a?a.name:'Explorateur';
