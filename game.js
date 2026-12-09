@@ -244,10 +244,10 @@ function findResource(a,kind){
 }
 function setGoal(a,tile,job,label){
  a.goalX=clamp(tile*BASE,BASE,(W-2)*BASE);
- a.job=job;a.state=label;a.targetTribe=null;
+ a.job=job;a.state=label;
 }
 function sendHome(a){
- a.targetX=null;a.targetY=null;
+ a.targetX=null;a.targetY=null;a.targetTribe=null;
  setGoal(a,Math.round(a.homeX/BASE),'return','Retour au camp');
 }
 function depositCargo(a){
@@ -403,7 +403,7 @@ function agentThink(a){
   return;
  }
  if(a.job==='defend'){
-  const enemy=agents.find(o=>o.hp>0&&o.tribe!==a.tribe&&Math.abs(o.x-a.x)<BASE*2);
+  const enemy=agents.find(o=>o.hp>0&&o.tribe!==a.tribe&&Math.abs(o.x-a.x)<BASE*5);
   if(enemy){a.goalX=enemy.x;if(Math.abs(enemy.x-a.x)<BASE*1.6)fight(a,enemy);}
   else{a.job='idle';a.targetTribe=null;}
   return;
@@ -414,6 +414,12 @@ function kindDuration(kind){return kind==='ore'?105:kind==='wood'?65:85;}
 function physics(a){
  if(a.hp<=0)return;
  if(a.flash>0)a.flash--;
+ const moving=['travel','return','build','patrol','raid','defend'].includes(a.job);
+ if(moving){
+  const delta=a.goalX-a.x,dir=Math.sign(delta);
+  a.vx=Math.abs(delta)>BASE*.7?dir*(a.job==='raid'?1.05:.82):0;
+  if(dir)a.face=dir;
+ }else a.vx=0;
  const dir=Math.sign(a.vx),currentTile=clamp(Math.round(a.x/BASE),1,W-2);
  const nextX=clamp(a.x+a.vx,BASE,(W-2)*BASE);
  const nextTile=clamp(Math.round(nextX/BASE),1,W-2);
@@ -440,7 +446,7 @@ function simulationStep(){
  player.vy=Math.min(player.vy+.38,8);player.x=clamp(player.x+player.vx,0,W*BASE-BASE);player.y+=player.vy;
  const px=Math.floor((player.x+BASE/2)/BASE),py=Math.floor((player.y+BASE)/BASE);
  if(player.vy>=0&&solid(col(px,py))){player.y=py*BASE-BASE;player.vy=0;player.onGround=true;}else player.onGround=false;
- clock+=.12;
+ clock+=.3;
  if(clock>=1440){clock=0;day++;}
 }
 function tick(){
