@@ -14,6 +14,7 @@ const tribeDefs = [
   {name:'Claude',short:'CLA',color:'#c39aef',dark:'#8153ae',symbol:'◆',style:'architectes'},
   {name:'Grok',short:'GROK',color:'#ffad62',dark:'#bd6630',symbol:'✺',style:'aventuriers'}
 ];
+const tools = {pickaxe:0,sword:0,axe:0,shovel:0,hoe:0};
 const world = Array.from({length:W},()=>Array(H).fill(AIR)), surface = Array(W).fill(26);
 let selected=0, zoom=1, paused=false, speed=1, day=1, clock=480, frame=0, oreMined=0, builds=0, filter='all', selectedAgent=null, follow=true, underground=false;
 let camera={x:0,y:0}, player={x:8*BASE,y:0,vx:0,vy:0,onGround:false,hp:100,hunger:100,face:1};
@@ -258,9 +259,12 @@ document.querySelectorAll('.filter-btn').forEach(b=>b.addEventListener('click',(
 $('#chat-form').addEventListener('submit',e=>{e.preventDefault();const input=$('#chat-input'),v=input.value.trim();if(v){say('Toi',v,'#fff');input.value='';}});
 document.querySelectorAll('.craft-btn').forEach(btn=>btn.addEventListener('click',()=>{
  const recipe=btn.dataset.craft;
- const need=recipe==='planks'?[[B.wood,1]]:recipe==='torch'?[[B.coal,1],[B.wood,1]]:recipe==='pickaxe'?[[B.stone,3],[B.wood,2]]:[[B.iron,2],[B.wood,1]];
- if(need.every(([id,n])=>(inv[id]||0)>=n)){need.forEach(([id,n])=>inv[id]-=n);const reward=recipe==='planks'?B.planks:recipe==='torch'?B.torch:recipe==='pickaxe'?B.cobble:B.iron;inv[reward]=(inv[reward]||0)+(recipe==='planks'?4:recipe==='torch'?4:1);toast('Fabrication réussie !');}
- else toast('Ressources insuffisantes pour cette recette');
+ const need=recipe==='planks'?[[B.wood,1]]:recipe==='torch'?[[B.coal,1],[B.wood,1]]:recipe==='pickaxe'?[[B.stone,3],[B.wood,2]]:recipe==='sword'?[[B.iron,2],[B.wood,1]]:recipe==='axe'?[[B.stone,2],[B.wood,1]]:recipe==='shovel'?[[B.iron,1],[B.wood,1]]:[[B.stone,2],[B.wood,1]];
+ if(need.every(([id,n])=>(inv[id]||0)>=n)){
+  need.forEach(([id,n])=>inv[id]-=n);
+  if(['pickaxe','sword','axe','shovel','hoe'].includes(recipe)){tools[recipe]++;toast('Outil fabriqué : '+({pickaxe:'pioche',sword:'épée',axe:'hache',shovel:'pelle',hoe:'houe'}[recipe])+' · '+tools[recipe]+' en stock');}
+  else{const reward=recipe==='planks'?B.planks:B.torch;inv[reward]=(inv[reward]||0)+(recipe==='planks'?4:4);toast('Fabrication réussie !');}
+ } else toast('Ressources insuffisantes pour cette recette');
  updateHud();
 }));
 function init(){
