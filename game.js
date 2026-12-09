@@ -142,18 +142,18 @@ function draw(){
  // sun and distant ridges
  ctx.fillStyle='#ffe9a7';ctx.beginPath();ctx.arc(cw*.82,ch*.18,23*zoom,0,Math.PI*2);ctx.fill();
  ctx.fillStyle='#6ca4a7';ctx.beginPath();ctx.moveTo(0,ch*.53);for(let x=0;x<=cw+50;x+=50)ctx.lineTo(x,ch*.43+Math.sin(x*.012)*24);ctx.lineTo(cw,ch);ctx.lineTo(0,ch);ctx.fill();
- const startX=Math.max(0,Math.floor(camera.x/size)),endX=Math.min(W,Math.ceil((camera.x+cw)/size)+1),startY=Math.max(0,Math.floor(camera.y/size)),endY=Math.min(H,Math.ceil((camera.y+ch)/size)+1);
+ const startX=Math.max(0,Math.floor(camera.x/BASE)),endX=Math.min(W,Math.ceil((camera.x+cw/zoom)/BASE)+1),startY=Math.max(0,Math.floor(camera.y/BASE)),endY=Math.min(H,Math.ceil((camera.y+ch/zoom)/BASE)+1);
  for(let x=startX;x<endX;x++)for(let y=startY;y<endY;y++){
   const id=world[x][y];if(id===AIR)continue;
   if(underground&&y<surface[x]-1)continue;
-  const sx=x*size-camera.x,sy=y*size-camera.y;renderBlock(id,sx,sy,size);
+  const sx=x*size-camera.x*zoom,sy=y*size-camera.y*zoom;renderBlock(id,sx,sy,size);
  }
  // cave darkness overlay when in underground view
- if(underground){ctx.fillStyle='rgba(14,20,34,.5)';ctx.fillRect(0,0,cw,ch);for(let x=startX;x<endX;x++)for(let y=startY;y<endY;y++){let id=world[x][y];if(id!==AIR){let sx=x*size-camera.x,sy=y*size-camera.y;renderBlock(id,sx,sy,size);}}}
- agents.forEach(a=>{if(a.hp<=0)return;drawCharacter(a,a.x-camera.x,a.y-camera.y);});
- drawCharacter(player,player.x-camera.x,player.y-camera.y,true);
+ if(underground){ctx.fillStyle='rgba(14,20,34,.5)';ctx.fillRect(0,0,cw,ch);for(let x=startX;x<endX;x++)for(let y=startY;y<endY;y++){let id=world[x][y];if(id!==AIR){let sx=x*size-camera.x*zoom,sy=y*size-camera.y*zoom;renderBlock(id,sx,sy,size);}}}
+ agents.forEach(a=>{if(a.hp<=0)return;drawCharacter(a,a.x*zoom-camera.x*zoom,a.y*zoom-camera.y*zoom);});
+ drawCharacter(player,player.x*zoom-camera.x*zoom,player.y*zoom-camera.y*zoom,true);
  // selection border
- if(selectedAgent){ctx.strokeStyle=tribeDefs[selectedAgent.tribe].color;ctx.lineWidth=2;ctx.strokeRect(selectedAgent.x-camera.x,selectedAgent.y-camera.y,size,size);}
+ if(selectedAgent){ctx.strokeStyle=tribeDefs[selectedAgent.tribe].color;ctx.lineWidth=2;ctx.strokeRect(selectedAgent.x*zoom-camera.x*zoom,selectedAgent.y*zoom-camera.y*zoom,size,size);}
 }
 function physics(a){
  a.vy=Math.min(a.vy+.38,8);a.x+=a.vx;a.y+=a.vy;
@@ -172,7 +172,7 @@ function agentThink(a){
   a.vx=Math.sign(target-a.x)*(.35+a.tribe*.025);a.face=Math.sign(a.vx)||a.face;
   const tx=Math.floor(a.x/BASE),ty=surface[clamp(tx,0,W-1)]-1;
   let found=false;
-  for(let yy=ty;yy<Math.min(H-3,ty+10)&&!found;yy++)for(let xx=tx-2;xx<=tx+2;xx++){
+  for(let yy=ty;yy<Math.min(H-3,ty+30)&&!found;yy++)for(let xx=tx-2;xx<=tx+2;xx++){
    const id=col(xx,yy);
    if([B.coal,B.iron,B.gold,B.diamond,B.redstone,B.lapis,B.emerald].includes(id)){
     a.ore++;a.score+=id===B.diamond?12:3;inv[id]=(inv[id]||0)+1;set(xx,yy,AIR);oreMined++;a.state='Mine un filon';found=true;break;
@@ -195,7 +195,7 @@ function agentThink(a){
  }
 }
 function tick(){
- if(paused)return;
+ if(paused){draw();requestAnimationFrame(tick);return;}
  frame++;
  for(let s=0;s<speed;s++){
   if(frame%5===0){agents.forEach(agentThink);agents.forEach(physics);}
@@ -226,7 +226,7 @@ function mineAt(e,place){
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('mousedown',e=>{
  if(e.button===2){mineAt(e,true);return;}
- const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)/zoom+camera.x/zoom,y=(e.clientY-r.top)/zoom+camera.y/zoom;
+ const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)/zoom+camera.x,y=(e.clientY-r.top)/zoom+camera.y;
  const hit=agents.find(a=>a.hp>0&&Math.abs(a.x+BASE/2-x)<BASE&&Math.abs(a.y+BASE/2-y)<BASE);
  if(hit){selectedAgent=hit;follow=false;updateHud();return;}
  mineAt(e,false);
