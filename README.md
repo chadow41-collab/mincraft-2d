@@ -4,12 +4,12 @@ Un petit bac à sable 2D en pixel-art : explore un monde généré, mine des res
 
 ## Démarrer
 
-Le jeu est prévu pour être servi en HTTP (le navigateur doit pouvoir charger le moteur compressé).
+Le jeu est autonome et n'utilise aucun framework. Pour le meilleur aperçu, lance-le via un petit serveur HTTP.
 
 - **GitHub Pages** : dans le dépôt, ouvre Settings → Pages, choisis Deploy from a branch, puis `main` et `/(root)`. Après publication, ouvre l'adresse Pages affichée par GitHub.
 - **En local** : télécharge/clône le dépôt, ouvre un terminal dans le dossier, lance `python -m http.server 8000`, puis ouvre `http://localhost:8000`.
 
-N'ouvre pas `index.html` directement en `file://` : les navigateurs bloquent le chargement du moteur dans ce mode.
+Tu peux aussi ouvrir `index.html` directement dans un navigateur moderne ; le serveur local reste la méthode conseillée pour éviter les restrictions du navigateur.
 
 ## Les quatre tribus
 
@@ -40,8 +40,8 @@ La sauvegarde locale utilise le stockage du navigateur.
 
 - Canvas 2D et JavaScript sans framework ni dépendances de jeu.
 - Les skins sont dessinés en pixel-art directement sur le canvas ; aucun modèle 3D n'est requis pour ce jeu 2D.
-- `game-core.js.gz` contient le moteur minifié? Non : il s'agit du moteur JavaScript source compressé en gzip pour réduire le nombre et la taille des fichiers transmis. `game.js` le décompresse dans le navigateur.
-- Pour éditer le moteur, décompresse `game-core.js.gz` avec gzip, modifie le JavaScript, puis recompresse-le en gzip.
+- `game.js` contient le moteur JavaScript lisible et modifiable directement dans GitHub.
+- Les personnages et les blocs sont dessinés en pixel-art sur le canvas ; Blockbench, qui sert surtout à créer des modèles 3D, n'est pas nécessaire pour cette version 2D.
 
 ## Licence
 
