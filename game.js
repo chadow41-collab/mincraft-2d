@@ -62,6 +62,23 @@ tribeDefs.forEach((t,ti)=>{
  for(let i=0;i<4;i++){let x=(18+ti*47+i*3)*BASE;agents.push({id:ti+'-'+i,name:t.name+' '+['Nova','Pixel','Echo','Atlas'][i],tribe:ti,x,y:ground(x)-BASE*2,vx:0,vy:0,hp:100,hunger:90+rnd(0,10),wood:0,stone:0,ore:0,state:'Installation',goal:0,face:1,rest:0,score:0});}
 });
 player.y=ground(player.x)-BASE*2;
+function loadSave(){
+ try{
+  const raw=localStorage.getItem('mincraft2d-save');if(!raw)return;
+  const data=JSON.parse(raw);
+  if(!data.world||data.world.length!==W)return;
+  for(let x=0;x<W;x++)if(Array.isArray(data.world[x]))world[x]=data.world[x].slice(0,H);
+  Object.assign(inv,data.inv||{});Object.assign(tools,data.tools||{});Object.assign(player,data.player||{});
+  if(Array.isArray(data.agents)&&data.agents.length===agents.length)agents.forEach((a,i)=>Object.assign(a,data.agents[i]));
+  day=data.day||1;clock=Number.isFinite(data.clock)?data.clock:clock;oreMined=data.oreMined||0;builds=data.builds||0;
+ }catch(error){console.warn('Sauvegarde locale ignorée',error);}
+}
+function saveGame(){
+ try{localStorage.setItem('mincraft2d-save',JSON.stringify({world,inv,tools,player,agents,day,clock,oreMined,builds}));}
+ catch(error){console.warn('Sauvegarde impossible',error);}
+}
+loadSave();
+window.addEventListener('beforeunload',saveGame);
 const say=(name,text,color='#b9c9de')=>{
  chat.push({name,text,color,time:Math.floor(clock/60)+':'+String(clock%60).padStart(2,'0')});
  if(chat.length>70)chat.shift();drawChat();
@@ -210,7 +227,7 @@ function tick(){
  const maxX=Math.max(0,W*BASE-canvas.clientWidth/zoom),maxY=Math.max(0,H*BASE-canvas.clientHeight/zoom);
  const targetX=follow?player.x-canvas.clientWidth/zoom*.45:camera.x;
  camera.x=clamp(targetX,0,maxX);camera.y=clamp(player.y-canvas.clientHeight/zoom*.6,0,maxY);
- if(frame%12===0)updateHud();
+ if(frame%12===0)updateHud();if(frame%600===0)saveGame();
  draw();
  requestAnimationFrame(tick);
 }
