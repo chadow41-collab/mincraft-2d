@@ -23,7 +23,7 @@ const tools = {pickaxe:0,sword:0,axe:0,shovel:0,hoe:0};
 const world = Array.from({length:W},()=>Array(H).fill(AIR)), surface = Array(W).fill(26);
 let selected=0, zoom=1, paused=false, speed=1, day=1, clock=480, frame=0, oreMined=0, builds=0, filter='all', selectedAgent=null, follow=true, underground=false;
 let camera={x:0,y:0}, player={x:8*BASE,y:0,vx:0,vy:0,onGround:false,hp:100,hunger:100,face:1};
-const keys = Object.create(null), chat=[];
+const keys = Object.create(null), chat=[], effects=[];
 const rnd=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const col=(x,y)=>world[clamp(x,0,W-1)]?.[clamp(y,0,H-1)] ?? AIR;
@@ -188,6 +188,7 @@ function drawCharacter(a,x,y,isPlayer=false){
  ctx.fillStyle='#fff';ctx.fillRect(6*u,4*u,.5*u,.5*u);ctx.fillRect(10*u,4*u,.5*u,.5*u);
  ctx.fillStyle=t.color;ctx.fillRect(6*u,7*u,4*u,2*u);
  if(!isPlayer&&a.flash>0){ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(1*u,0,14*u,16*u);}
+ if(!isPlayer&&(a.role==='raider'||a.state.startsWith('Combat'))){ctx.fillStyle='#c9d2dc';ctx.fillRect(13*u,8*u,2*u,7*u);ctx.fillStyle='#f8d77b';ctx.fillRect(12*u,7*u,4*u,2*u);}
  ctx.restore();
  if(!isPlayer){
   const barW=size*.9,bx=x+size*.05,by=y-4*zoom;
@@ -215,6 +216,7 @@ function draw(){
   const sx=x*size-camera.x*zoom,sy=y*size-camera.y*zoom;renderBlock(id,sx,sy,size);
  }
  drawBaseMarkers();
+ effects.forEach(e=>{ctx.save();ctx.globalAlpha=clamp(e.life/38,0,1);ctx.font='bold 12px Manrope';ctx.textAlign='center';ctx.fillStyle=e.color;ctx.shadowColor='#172238';ctx.shadowBlur=4;ctx.fillText(e.text,e.x*zoom-camera.x*zoom,e.y*zoom-camera.y*zoom);ctx.restore();});
  // cave darkness overlay when in underground view
  if(underground){ctx.fillStyle='rgba(14,20,34,.5)';ctx.fillRect(0,0,cw,ch);for(let x=startX;x<endX;x++)for(let y=startY;y<endY;y++){let id=world[x][y];if(id!==AIR){let sx=x*size-camera.x*zoom,sy=y*size-camera.y*zoom;renderBlock(id,sx,sy,size);}}}
  agents.forEach(a=>drawCharacter(a,a.x*zoom-camera.x*zoom,a.y*zoom-camera.y*zoom));
@@ -328,10 +330,11 @@ function killAgent(victim,killer){
 }
 function fight(a,b){
  if(!a||!b||a.hp<=0||b.hp<=0||a.tribe===b.tribe||a.attackCooldown>0)return;
- a.attackCooldown=42;b.attackCooldown=Math.max(b.attackCooldown,18);
+ a.attackCooldown=2;b.attackCooldown=Math.max(b.attackCooldown,1);
  a.flash=8;b.flash=6;
- const damage=rnd(5,9)+(a.role==='raider'?2:0)+(tribeData[a.tribe].level>2?1:0);
+ const damage=rnd(7,12)+(a.role==='raider'?2:0)+(tribeData[a.tribe].level>2?1:0);
  b.hp=Math.max(0,b.hp-damage);
+ effects.push({x:b.x,y:b.y,text:'-'+damage,life:38,color:'#ff8a78'});
  b.vx+=(b.x<a.x?-1:1)*1.5;b.vy=-1.9;
  a.state='Combat · '+tribeDefs[b.tribe].name;b.state='Sous attaque';
  if(b.hp<=0)killAgent(b,a);
@@ -410,7 +413,7 @@ function agentThink(a){
  }
  if(a.job==='idle')assignAgentJob(a);
 }
-function kindDuration(kind){return kind==='ore'?105:kind==='wood'?65:85;}
+function kindDuration(kind){return kind==='ore'?6:kind==='wood'?4:5;}
 function physics(a){
  if(a.hp<=0)return;
  if(a.flash>0)a.flash--;
@@ -440,6 +443,10 @@ function simulationStep(){
   agents.forEach(agentThink);
   if(day!==lastDaySeen){lastDaySeen=day;launchDailyRaids();}
  }
+ if(frame%420===0){
+  const speaker=agents.filter(a=>a.hp>0)[rnd(0,Math.max(0,agents.filter(a=>a.hp>0).length-1))];
+  if(speaker)tribeTalk(speaker);
+ }
  agents.forEach(a=>{if(a.hp>0){physics(a);if(a.flash>0)a.flash--;}});
  player.vx=(keys.KeyA||keys.ArrowLeft?-2.4:0)+(keys.KeyD||keys.ArrowRight?2.4:0);
  if(player.vx)player.face=Math.sign(player.vx);
@@ -450,6 +457,8 @@ function simulationStep(){
  if(clock>=1440){clock=0;day++;}
 }
 function tick(){
+ effects.forEach(e=>{e.life--;e.y-=.22;});
+ while(effects.length&&effects[0].life<=0)effects.shift();
  if(!paused){
   for(let s=0;s<speed;s++)simulationStep();
   const maxX=Math.max(0,W*BASE-canvas.clientWidth/zoom),maxY=Math.max(0,H*BASE-canvas.clientHeight/zoom);
