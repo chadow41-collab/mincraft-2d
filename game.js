@@ -155,12 +155,31 @@ function renderBlock(id,sx,sy,size){
  if(id===B.glass){ctx.strokeStyle='#e7ffff';ctx.strokeRect(sx+3,sy+3,size-6,size-6);}
  if(id===B.torch){ctx.fillStyle='#704a27';ctx.fillRect(sx+size*.45,sy+size*.35,3,size*.55);ctx.fillStyle='#ffdc67';ctx.fillRect(sx+size*.36,sy+size*.16,6,7);}
 }
+function drawBaseMarkers(){
+ tribeDefs.forEach((t,i)=>{
+  const data=tribeData[i],home=data.homeX*BASE,screenX=home*zoom-camera.x*zoom;
+  const sy=surface[data.homeX]*BASE*zoom-camera.y*zoom;
+  const left=screenX-6*BASE*zoom, right=screenX+6*BASE*zoom;
+  ctx.save();ctx.globalAlpha=.12;ctx.fillStyle=t.color;ctx.fillRect(left,sy-BASE*5*zoom,right-left,BASE*5*zoom);ctx.restore();
+  ctx.fillStyle='#26344a';ctx.fillRect(screenX-2*zoom,sy-BASE*4*zoom,4*zoom,BASE*3*zoom);
+  ctx.fillStyle=t.color;ctx.fillRect(screenX-7*zoom,sy-BASE*4*zoom,16*zoom,11*zoom);
+  ctx.fillStyle='#142238';ctx.fillRect(screenX-2*zoom,sy-BASE*4*zoom,4*zoom,11*zoom);
+  ctx.font='bold '+Math.max(8,10*zoom)+'px Manrope';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.shadowColor='#172238';ctx.shadowBlur=4;
+  ctx.fillText(t.name+' · niv '+data.level,screenX,sy-BASE*4.8*zoom);ctx.shadowBlur=0;
+  ctx.restore();
+ });
+}
 function drawCharacter(a,x,y,isPlayer=false){
- const size=BASE*zoom, t=isPlayer?{color:'#f3d16e',dark:'#b27a33',symbol:'★'}:tribeDefs[a.tribe];
- const u=size/16, flip=a.face<0;
+ const size=BASE*zoom,t=isPlayer?{color:'#f3d16e',dark:'#b27a33',symbol:'★'}:tribeDefs[a.tribe];
+ if(!isPlayer&&a.hp<=0){
+  ctx.save();ctx.font=(12*zoom)+'px serif';ctx.textAlign='center';ctx.fillStyle='#e7e4dc';ctx.fillText('☠',x+size/2,y+size*.7);ctx.restore();return;
+ }
+ const u=size/16,flip=a.face<0,walking=Math.abs(a.vx)>.12&&a.onGround,step=walking?Math.sin(frame*.22+a.tribe)*2.1:0;
+ const swing=walking?Math.sin(frame*.22+a.tribe)*2:0;
  ctx.save();ctx.translate(x+(flip?size:0),y);if(flip)ctx.scale(-1,1);
- // legs, arms, torso
- ctx.fillStyle='#26334a';ctx.fillRect(4*u,11*u,3*u,5*u);ctx.fillRect(9*u,11*u,3*u,5*u);
+ // legs and arms animate while walking
+ ctx.fillStyle='#26334a';ctx.fillRect(4*u,11*u+Math.max(0,step)*u,3*u,Math.max(2,5*u-Math.abs(step)*u));ctx.fillRect(9*u,11*u+Math.max(0,-step)*u,3*u,Math.max(2,5*u-Math.abs(step)*u));
+ ctx.fillStyle=t.dark;ctx.fillRect(2*u,6*u+swing*u,2*u,5*u);ctx.fillRect(12*u,6*u-swing*u,2*u,5*u);
  ctx.fillStyle=t.dark;ctx.fillRect(3*u,6*u,10*u,6*u);
  ctx.fillStyle=t.color;ctx.fillRect(4*u,6*u,8*u,5*u);
  ctx.fillStyle='#f0c39a';ctx.fillRect(4*u,1*u,8*u,6*u);
@@ -168,8 +187,14 @@ function drawCharacter(a,x,y,isPlayer=false){
  ctx.fillStyle='#182234';ctx.fillRect(6*u,4*u,1.3*u,1.3*u);ctx.fillRect(10*u,4*u,1.3*u,1.3*u);
  ctx.fillStyle='#fff';ctx.fillRect(6*u,4*u,.5*u,.5*u);ctx.fillRect(10*u,4*u,.5*u,.5*u);
  ctx.fillStyle=t.color;ctx.fillRect(6*u,7*u,4*u,2*u);
+ if(!isPlayer&&a.flash>0){ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(1*u,0,14*u,16*u);}
  ctx.restore();
- if(!isPlayer){ctx.font='9px Manrope';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.shadowColor='#172238';ctx.shadowBlur=4;ctx.fillText(a.name,x+size/2,y-5);ctx.shadowBlur=0;}
+ if(!isPlayer){
+  const barW=size*.9,bx=x+size*.05,by=y-4*zoom;
+  ctx.fillStyle='#25334a';ctx.fillRect(bx,by,barW,2.5*zoom);
+  ctx.fillStyle=a.hp>55?'#6cde9b':a.hp>25?'#ffc36d':'#ff7474';ctx.fillRect(bx,by,barW*clamp(a.hp/100,0,1),2.5*zoom);
+  if(a===selectedAgent||zoom>1.3){ctx.font='bold '+Math.max(8,9*zoom)+'px Manrope';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.shadowColor='#172238';ctx.shadowBlur=4;ctx.fillText(a.name,x+size/2,y-7*zoom);ctx.shadowBlur=0;}
+ }
 }
 function resize(){
  const r=canvas.getBoundingClientRect(),dpr=Math.max(1,window.devicePixelRatio||1);
@@ -189,6 +214,7 @@ function draw(){
   if(underground&&y<surface[x]-1)continue;
   const sx=x*size-camera.x*zoom,sy=y*size-camera.y*zoom;renderBlock(id,sx,sy,size);
  }
+ drawBaseMarkers();
  // cave darkness overlay when in underground view
  if(underground){ctx.fillStyle='rgba(14,20,34,.5)';ctx.fillRect(0,0,cw,ch);for(let x=startX;x<endX;x++)for(let y=startY;y<endY;y++){let id=world[x][y];if(id!==AIR){let sx=x*size-camera.x*zoom,sy=y*size-camera.y*zoom;renderBlock(id,sx,sy,size);}}}
  agents.forEach(a=>{if(a.hp<=0)return;drawCharacter(a,a.x*zoom-camera.x*zoom,a.y*zoom-camera.y*zoom);});
