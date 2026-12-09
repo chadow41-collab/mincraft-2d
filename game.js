@@ -217,73 +217,247 @@ function draw(){
  drawBaseMarkers();
  // cave darkness overlay when in underground view
  if(underground){ctx.fillStyle='rgba(14,20,34,.5)';ctx.fillRect(0,0,cw,ch);for(let x=startX;x<endX;x++)for(let y=startY;y<endY;y++){let id=world[x][y];if(id!==AIR){let sx=x*size-camera.x*zoom,sy=y*size-camera.y*zoom;renderBlock(id,sx,sy,size);}}}
- agents.forEach(a=>{if(a.hp<=0)return;drawCharacter(a,a.x*zoom-camera.x*zoom,a.y*zoom-camera.y*zoom);});
+ agents.forEach(a=>drawCharacter(a,a.x*zoom-camera.x*zoom,a.y*zoom-camera.y*zoom));
  drawCharacter(player,player.x*zoom-camera.x*zoom,player.y*zoom-camera.y*zoom,true);
  // selection border
  if(selectedAgent){ctx.strokeStyle=tribeDefs[selectedAgent.tribe].color;ctx.lineWidth=2;ctx.strokeRect(selectedAgent.x*zoom-camera.x*zoom,selectedAgent.y*zoom-camera.y*zoom,size,size);}
 }
-function physics(a){
- a.vy=Math.min(a.vy+.38,8);a.x+=a.vx;a.y+=a.vy;
- const gx=Math.floor((a.x+BASE/2)/BASE),gy=Math.floor((a.y+BASE)/BASE);
- if(a.vy>=0&&solid(col(gx,gy))){a.y=gy*BASE-BASE;a.vy=0;a.onGround=true;}else a.onGround=false;
- a.x=clamp(a.x,BASE,W*BASE-BASE*2);
+function findResource(a,kind){
+ const center=Math.round(a.x/BASE),radius=kind==='wood'?17:13;
+ let best=null,bestScore=1e9;
+ const oreIds=[B.coal,B.iron,B.gold,B.redstone,B.lapis,B.diamond,B.emerald];
+ for(let x=Math.max(2,center-radius);x<=Math.min(W-3,center+radius);x++){
+  const top=surface[x];
+  const y0=kind==='wood'?Math.max(1,top-6):top+3;
+  const y1=kind==='wood'?top-1:Math.min(H-4,top+24);
+  for(let y=y0;y<=y1;y++){
+   const id=col(x,y);
+   const good=kind==='wood'?id===B.wood:kind==='ore'?oreIds.includes(id):id===B.stone;
+   if(!good)continue;
+   const claimed=agents.some(o=>o!==a&&o.hp>0&&o.targetX===x&&o.targetY===y&&(o.job==='travel'||o.job==='working'));
+   if(claimed)continue;
+   const score=Math.abs(x-center)+(kind==='ore'?Math.max(0,y-top-8)*.07:0);
+   if(score<bestScore){bestScore=score;best={x,y,id};}
+  }
+ }
+ return best;
+}
+function setGoal(a,tile,job,label){
+ a.goalX=clamp(tile*BASE,BASE,(W-2)*BASE);
+ a.job=job;a.state=label;a.targetTribe=null;
+}
+function sendHome(a){
+ a.targetX=null;a.targetY=null;
+ setGoal(a,Math.round(a.homeX/BASE),'return','Retour au camp');
+}
+function depositCargo(a){
+ const team=tribeData[a.tribe];
+ team.wood+=a.wood;team.stone+=a.stone;team.ore+=a.ore;
+ if(a.wood+a.stone+a.ore>0){a.score+=a.wood*2+a.stone+a.ore*3;}
+ a.wood=0;a.stone=0;a.ore=0;
+ a.hunger=Math.min(100,a.hunger+24);
+ a.job='idle';a.state='Au camp · ravitaillement';
+}
+function tryBuild(agent){
+ const team=tribeData[agent.tribe];
+ if(team.wood<5||team.stone<2||team.structures>=4)return false;
+ const left=Math.round(team.homeX)+4+(team.structures%2)*5;
+ for(let dx=0;dx<5;dx++){
+  const x=clamp(left+dx,2,W-3),floor=surface[x];
+  set(x,floor-1,B.planks);
+  if(dx===0||dx===4){set(x,floor-2,B.wood);set(x,floor-3,B.wood);}
+  else{set(x,floor-3,B.glass);set(x,floor-2,B.air||AIR);}
+  set(x,floor-4,B.planks);
+ }
+ set(left+2,surface[left+2]-2,B.torch);
+ team.wood-=5;team.stone-=2;team.structures++;team.level++;
+ team.territory=Math.min(28,team.territory+3);builds+=13;agent.score+=16;
+ agent.state='Construit un abri niveau '+team.level;
+ say(agent.name,'Notre village grandit. Niveau '+team.level+' !',tribeDefs[agent.tribe].color);
+ return true;
+}
+function assignAgentJob(a){
+ if(a.hp<=0||a.job==='raid'||a.job==='working'||a.job==='return'||a.job==='build')return;
+ const team=tribeData[a.tribe],home=Math.round(a.homeX/BASE);
+ if(a.hunger<23){sendHome(a);a.state='Affamé · retour au camp';return;}
+ if(a.wood+a.stone+a.ore>=3){sendHome(a);return;}
+ if(a.role==='bâtisseur'&&team.wood>=5&&team.stone>=2&&team.structures<4){
+  setGoal(a,home,'build','Prépare une construction');return;
+ }
+ if(a.role==='garde'&&warActive){
+  const intruder=agents.find(o=>o.hp>0&&o.tribe!==a.tribe&&Math.abs(o.x-a.homeX)<team.territory*BASE*.65);
+  if(intruder){a.targetTribe=intruder.tribe;setGoal(a,Math.round(intruder.x/BASE),'defend','Défend le territoire');return;}
+ }
+ let kind=a.role==='mineur'?'ore':a.role==='bâtisseur'?'wood':a.role==='récolteur'?'wood':'stone';
+ let target=findResource(a,kind);
+ if(!target&&kind==='ore')target=findResource(a,'stone');
+ if(target){
+  a.targetX=target.x;a.targetY=target.y;a.targetId=target.id;a.workKind=kind;
+  setGoal(a,target.x,'travel',kind==='wood'?'Coupe du bois':kind==='ore'?'Mine un filon':'Récolte de la pierre');
+  return;
+ }
+ const direction=Math.random()<.5?-1:1;
+ setGoal(a,home+direction*rnd(5,11),'patrol','Explore la vallée');
+}
+function startRaid(attacker,targetId){
+ if(attacker.hp<=0||attacker.role==='bâtisseur')return;
+ attacker.originalRole=attacker.role;attacker.role='raider';attacker.targetTribe=targetId;
+ attacker.raidUntil=frame+2200;attacker.targetX=null;attacker.targetY=null;
+ setGoal(attacker,tribeData[targetId].homeX,'raid','Raid contre '+tribeDefs[targetId].name);
+ say(attacker.name,'En route pour attaquer '+tribeDefs[targetId].name+' !',tribeDefs[attacker.tribe].color);
+}
+function launchDailyRaids(){
+ if(day<2||lastRaidDay===day)return;
+ lastRaidDay=day;warActive=true;
+ if(day===2)say('MONDE','La trêve est terminée : les quatre tribus sont maintenant rivales.', '#ffcf77');
+ else say('MONDE','Jour '+day+' : les raids reprennent dans toute la vallée.', '#ffcf77');
+ tribeDefs.forEach((t,i)=>{
+  const candidates=agents.filter(a=>a.tribe===i&&a.hp>0&&a.role!=='bâtisseur'&&a.role!=='raider');
+  if(!candidates.length)return;
+  const target=(i+rnd(1,3))%4;
+  const raider=candidates.find(a=>a.role==='garde')||candidates[0];
+  startRaid(raider,target);
+ });
+}
+function killAgent(victim,killer){
+ if(victim.hp>0)return;
+ victim.hp=0;victim.dead=true;victim.vx=0;victim.vy=0;victim.job='dead';victim.state='Éliminé';
+ tribeData[victim.tribe].losses++;
+ if(killer){killer.kills++;killer.score+=20;tribeData[killer.tribe].kills++;killer.state='Victoire au combat';}
+ say('MONDE',victim.name+' est tombé'+(killer?' face à '+killer.name:'')+'.','#ff7777');
+}
+function fight(a,b){
+ if(!a||!b||a.hp<=0||b.hp<=0||a.tribe===b.tribe||a.attackCooldown>0)return;
+ a.attackCooldown=42;b.attackCooldown=Math.max(b.attackCooldown,18);
+ a.flash=8;b.flash=6;
+ const damage=rnd(5,9)+(a.role==='raider'?2:0)+(tribeData[a.tribe].level>2?1:0);
+ b.hp=Math.max(0,b.hp-damage);
+ b.vx+=(b.x<a.x?-1:1)*1.5;b.vy=-1.9;
+ a.state='Combat · '+tribeDefs[b.tribe].name;b.state='Sous attaque';
+ if(b.hp<=0)killAgent(b,a);
+}
+function updateRaid(a){
+ const targetId=a.targetTribe;if(targetId===null)return;
+ const targetTeam=tribeData[targetId],targetX=targetTeam.homeX*BASE;
+ const defenders=agents.filter(o=>o.hp>0&&o.tribe===targetId&&Math.abs(o.x-a.x)<BASE*2.2);
+ if(defenders.length){
+  const nearest=defenders.sort((p,q)=>Math.abs(p.x-a.x)-Math.abs(q.x-a.x))[0];
+  a.goalX=nearest.x;a.state='Combat contre '+tribeDefs[targetId].name;
+  if(Math.abs(nearest.x-a.x)<BASE*1.6)fight(a,nearest);
+ }else if(Math.abs(a.x-targetX)<BASE*2.5){
+  if(frame%90===0){
+   const stolen=Math.min(targetTeam.wood,rnd(1,3));targetTeam.wood-=stolen;
+   a.wood+=stolen;a.score+=stolen*3;
+   say(a.name,'Pille le camp '+tribeDefs[targetId].name+' : '+stolen+' bois volé(s).',tribeDefs[a.tribe].color);
+  }
+  if(frame%160===0){
+   targetTeam.level=Math.max(1,targetTeam.level-1);targetTeam.territory=Math.max(7,targetTeam.territory-2);
+   say('MONDE','Un bâtiment de '+tribeDefs[targetId].name+' est détruit !','#ff9b72');
+  }
+ }
+ if(frame>a.raidUntil||a.hp<32){
+  a.role=a.originalRole||'garde';a.targetTribe=null;sendHome(a);
+  say(a.name,'Je me replie vers notre base.',tribeDefs[a.tribe].color);
+ }
 }
 function agentThink(a){
  if(a.hp<=0)return;
- a.hunger=Math.max(0,a.hunger-.25);
- if(a.hunger<18){a.state='Repos';a.hunger=Math.min(100,a.hunger+12);a.hp=Math.min(100,a.hp+1);return;}
- if(a.rest>0){a.rest--;a.vx=0;return;}
- if(a.goal<=0){
-  a.goal=rnd(25,75);
-  const target=a.x+rnd(-8,8)*BASE;
-  a.vx=Math.sign(target-a.x)*(.35+a.tribe*.025);a.face=Math.sign(a.vx)||a.face;
-  const tx=Math.floor(a.x/BASE),ty=surface[clamp(tx,0,W-1)]-1;
-  let found=false;
-  for(let yy=ty;yy<Math.min(H-3,ty+30)&&!found;yy++)for(let xx=tx-2;xx<=tx+2;xx++){
-   const id=col(xx,yy);
-   if([B.coal,B.iron,B.gold,B.diamond,B.redstone,B.lapis,B.emerald].includes(id)){
-    a.ore++;a.score+=id===B.diamond?12:3;inv[id]=(inv[id]||0)+1;set(xx,yy,AIR);oreMined++;a.state='Mine un filon';found=true;break;
+ a.hunger=Math.max(0,a.hunger-.006);
+ if(a.attackCooldown>0)a.attackCooldown--;
+ if(a.flash>0)a.flash--;
+ if(a.hunger<=0&&frame%80===0){a.hp=Math.max(0,a.hp-2);if(a.hp<=0){killAgent(a,null);return;}}
+ if(a.job==='raid'){updateRaid(a);return;}
+ if(a.job==='return'){
+  if(Math.abs(a.x-a.homeX)<BASE*1.8){depositCargo(a);}
+  return;
+ }
+ if(a.job==='build'){
+  if(Math.abs(a.x-a.homeX)<BASE*1.7){
+   if(!tryBuild(a)){a.job='idle';a.state='Attend des matériaux';}
+   else a.job='idle';
+  }
+  return;
+ }
+ if(a.job==='travel'){
+  if(Math.abs(a.x-a.goalX)<BASE*1.15){a.vx=0;a.job='working';a.jobTimer=kindDuration(a.workKind);a.work=0;}
+  return;
+ }
+ if(a.job==='working'){
+  a.work++;a.vx=0;
+  if(a.work>=a.jobTimer){
+   if(a.targetX!==null&&col(a.targetX,a.targetY)===a.targetId){
+    const id=a.targetId;set(a.targetX,a.targetY,AIR);
+    if(id===B.wood)a.wood++;
+    else if(id===B.stone)a.stone++;
+    else{a.ore++;tribeData[a.tribe].ore++;oreMined++;}
+    a.score+=id===B.diamond?14:id===B.iron?5:2;
+    a.state='Ressource récupérée';
    }
+   a.targetX=null;a.targetY=null;a.job='idle';
+   if(a.wood+a.stone+a.ore>=2)sendHome(a);
   }
-  if(!found&&Math.random()<.42){a.wood++;a.score++;a.state='Récolte du bois';}
-  else if(!found){a.stone++;a.score++;a.state='Exploration';}
-  if(Math.random()<.18){
-   const bx=clamp(Math.floor(a.x/BASE)+rnd(-2,2),1,W-2),by=surface[bx]-1;
-   if(col(bx,by)===AIR){set(bx,by,B.planks);a.score+=2;builds++;a.state='Construction';}
-  }
-  if(Math.random()<.07)tribeTalk(a);
+  return;
  }
- a.goal--;
- if(Math.random()<.018)a.rest=rnd(20,70);
- // rare faction skirmishes from the second day
- if(day>=2&&Math.random()<.0015){
-  const rival=agents.find(o=>o.hp>0&&o.tribe!==a.tribe&&Math.abs(o.x-a.x)<BASE*3);
-  if(rival){rival.hp=Math.max(0,rival.hp-8);a.state='Escarmouche';say(a.name,'On défend notre camp !',tribeDefs[a.tribe].color);}
+ if(a.job==='patrol'){
+  if(Math.abs(a.x-a.goalX)<BASE*1.4){a.vx=0;a.job='idle';}
+  return;
  }
+ if(a.job==='defend'){
+  const enemy=agents.find(o=>o.hp>0&&o.tribe!==a.tribe&&Math.abs(o.x-a.x)<BASE*2);
+  if(enemy){a.goalX=enemy.x;if(Math.abs(enemy.x-a.x)<BASE*1.6)fight(a,enemy);}
+  else{a.job='idle';a.targetTribe=null;}
+  return;
+ }
+ if(a.job==='idle')assignAgentJob(a);
+}
+function kindDuration(kind){return kind==='ore'?105:kind==='wood'?65:85;}
+function physics(a){
+ if(a.hp<=0)return;
+ if(a.flash>0)a.flash--;
+ const dir=Math.sign(a.vx),currentTile=clamp(Math.round(a.x/BASE),1,W-2);
+ const nextX=clamp(a.x+a.vx,BASE,(W-2)*BASE);
+ const nextTile=clamp(Math.round(nextX/BASE),1,W-2);
+ const currentFloor=surface[currentTile],nextFloor=surface[nextTile];
+ if(dir&&nextFloor<currentFloor-1&&a.onGround){a.vy=-5.5;}
+ else if(dir)a.x=nextX;
+ a.vy=Math.min(a.vy+.31,7);
+ a.y+=a.vy;
+ const footTile=clamp(Math.round(a.x/BASE),1,W-2);
+ const floorY=surface[footTile]*BASE-BASE;
+ if(a.y>=floorY){a.y=floorY;a.vy=0;a.onGround=true;}
+ else a.onGround=false;
+ a.x=clamp(a.x,BASE,(W-2)*BASE);
+}
+function simulationStep(){
+ frame++;
+ if(frame%24===0){
+  agents.forEach(agentThink);
+  if(day!==lastDaySeen){lastDaySeen=day;launchDailyRaids();}
+ }
+ agents.forEach(a=>{if(a.hp>0){physics(a);if(a.flash>0)a.flash--;}});
+ player.vx=(keys.KeyA||keys.ArrowLeft?-2.4:0)+(keys.KeyD||keys.ArrowRight?2.4:0);
+ if(player.vx)player.face=Math.sign(player.vx);
+ player.vy=Math.min(player.vy+.38,8);player.x=clamp(player.x+player.vx,0,W*BASE-BASE);player.y+=player.vy;
+ const px=Math.floor((player.x+BASE/2)/BASE),py=Math.floor((player.y+BASE)/BASE);
+ if(player.vy>=0&&solid(col(px,py))){player.y=py*BASE-BASE;player.vy=0;player.onGround=true;}else player.onGround=false;
+ clock+=.12;
+ if(clock>=1440){clock=0;day++;}
 }
 function tick(){
- if(paused){draw();requestAnimationFrame(tick);return;}
- frame++;
- for(let s=0;s<speed;s++){
-  if(frame%5===0){agents.forEach(agentThink);agents.forEach(physics);}
-  player.vx=(keys.KeyA||keys.ArrowLeft?-2.4:0)+(keys.KeyD||keys.ArrowRight?2.4:0);
-  if(player.vx)player.face=Math.sign(player.vx);
-  player.vy=Math.min(player.vy+.38,8);player.x=clamp(player.x+player.vx,0,W*BASE-BASE);player.y+=player.vy;
-  const px=Math.floor((player.x+BASE/2)/BASE),py=Math.floor((player.y+BASE)/BASE);
-  if(player.vy>=0&&solid(col(px,py))){player.y=py*BASE-BASE;player.vy=0;player.onGround=true;}else player.onGround=false;
-  clock+=.12;if(clock>=1440){clock=0;day++;}
+ if(!paused){
+  for(let s=0;s<speed;s++)simulationStep();
+  const maxX=Math.max(0,W*BASE-canvas.clientWidth/zoom),maxY=Math.max(0,H*BASE-canvas.clientHeight/zoom);
+  const target=selectedAgent&&selectedAgent.hp>0?selectedAgent.x:player.x;
+  const targetX=follow?target-canvas.clientWidth/zoom*.45:camera.x;
+  camera.x=clamp(targetX,0,maxX);camera.y=clamp((selectedAgent&&selectedAgent.hp>0?selectedAgent.y:player.y)-canvas.clientHeight/zoom*.6,0,maxY);
+  if(frame%12===0)updateHud();if(frame%600===0)saveGame();
  }
- const maxX=Math.max(0,W*BASE-canvas.clientWidth/zoom),maxY=Math.max(0,H*BASE-canvas.clientHeight/zoom);
- const targetX=follow?player.x-canvas.clientWidth/zoom*.45:camera.x;
- camera.x=clamp(targetX,0,maxX);camera.y=clamp(player.y-canvas.clientHeight/zoom*.6,0,maxY);
- if(frame%12===0)updateHud();if(frame%600===0)saveGame();
- draw();
- requestAnimationFrame(tick);
+ draw();requestAnimationFrame(tick);
 }
 function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.classList.remove('show'),1700);$('#status-message').textContent=msg;}
 function selectSlot(i){selected=clamp(i,0,8);updateHud();}
 function mineAt(e,place){
- const r=canvas.getBoundingClientRect(),sx=(e.clientX-r.left)/zoom+camera.x/zoom,sy=(e.clientY-r.top)/zoom+camera.y/zoom;
+ const r=canvas.getBoundingClientRect(),sx=(e.clientX-r.left)/zoom+camera.x,sy=(e.clientY-r.top)/zoom+camera.y;
  const x=Math.floor(sx/BASE),y=Math.floor(sy/BASE),id=col(x,y);
  if(x<0||x>=W||y<0||y>=H)return;
  if(place){const bid=hotbar[selected];if(!inv[bid]){toast('Tu n’as plus de '+defs[bid][0].toLowerCase());return;}if(id!==AIR)return;set(x,y,bid);inv[bid]--;builds++;toast(defs[bid][0]+' posé');}
@@ -295,7 +469,7 @@ canvas.addEventListener('mousedown',e=>{
  if(e.button===2){mineAt(e,true);return;}
  const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)/zoom+camera.x,y=(e.clientY-r.top)/zoom+camera.y;
  const hit=agents.find(a=>a.hp>0&&Math.abs(a.x+BASE/2-x)<BASE&&Math.abs(a.y+BASE/2-y)<BASE);
- if(hit){selectedAgent=hit;follow=false;updateHud();return;}
+ if(hit){selectedAgent=hit;follow=true;updateHud();return;}
  mineAt(e,false);
 });
 window.addEventListener('keydown',e=>{
@@ -308,13 +482,13 @@ window.addEventListener('keydown',e=>{
 window.addEventListener('keyup',e=>keys[e.code]=false);
 window.addEventListener('resize',resize);
 $('#hotbar').addEventListener('click',e=>{const el=e.target.closest('[data-slot]');if(el)selectSlot(+el.dataset.slot);});
-$('#tribe-list').addEventListener('click',e=>{const el=e.target.closest('[data-tribe]');if(el){selectedAgent=agents.find(a=>a.tribe===+el.dataset.tribe&&a.hp>0)||null;follow=false;updateHud();}});
+$('#tribe-list').addEventListener('click',e=>{const el=e.target.closest('[data-tribe]');if(el){selectedAgent=agents.find(a=>a.tribe===+el.dataset.tribe&&a.hp>0)||null;follow=!!selectedAgent;updateHud();}});
 $('#pause-btn').addEventListener('click',togglePause);
 function togglePause(){paused=!paused;$('#pause-btn').textContent=paused?'▶ REPRENDRE':'Ⅱ PAUSE';toast(paused?'Simulation en pause':'Simulation reprise');if(paused)draw();}
 $('#speed-btn').addEventListener('click',()=>{speed=speed===1?2:speed===2?4:1;$('#speed-btn').textContent=speed+'×';toast('Vitesse '+speed+'×');});
 $('#zoom-in').addEventListener('click',()=>{zoom=clamp(zoom+.15,.65,2);resize();updateHud();});
 $('#zoom-out').addEventListener('click',()=>{zoom=clamp(zoom-.15,.65,2);resize();updateHud();});
-$('#follow-btn').addEventListener('click',()=>{follow=!follow;selectedAgent=null;toast(follow?'Caméra sur le joueur':'Caméra libre');});
+$('#follow-btn').addEventListener('click',()=>{follow=true;selectedAgent=null;toast('Caméra sur le joueur');});
 $('#view-world').addEventListener('click',()=>{underground=false;$('#view-world').classList.add('active');$('#view-underground').classList.remove('active');});
 $('#view-underground').addEventListener('click',()=>{underground=true;$('#view-underground').classList.add('active');$('#view-world').classList.remove('active');});
 $('#event-btn').addEventListener('click',()=>{
