@@ -9,11 +9,16 @@ const defs = {
 };
 const hotbar = [2,3,5,7,21,18,19,20,22], inv = {2:40,3:24,5:12,7:20,21:8,18:8,19:12,20:20,22:2,8:0,9:0,10:0,11:0,12:0,13:0,14:0};
 const tribeDefs = [
-  {name:'ChatGPT',short:'GPT',color:'#58d68d',dark:'#237e59',symbol:'✦',style:'bâtisseurs'},
-  {name:'Gemini',short:'GEM',color:'#69b8ff',dark:'#326dbd',symbol:'✧',style:'explorateurs'},
-  {name:'Claude',short:'CLA',color:'#c39aef',dark:'#8153ae',symbol:'◆',style:'architectes'},
-  {name:'Grok',short:'GROK',color:'#ffad62',dark:'#bd6630',symbol:'✺',style:'aventuriers'}
+  {name:'ChatGPT',short:'GPT',color:'#58d68d',dark:'#237e59',symbol:'✦',style:'bâtisseurs',aggression:0.72},
+  {name:'Gemini',short:'GEM',color:'#69b8ff',dark:'#326dbd',symbol:'✧',style:'éclaireurs',aggression:0.82},
+  {name:'Claude',short:'CLA',color:'#c39aef',dark:'#8153ae',symbol:'◆',style:'défenseurs',aggression:0.62},
+  {name:'Grok',short:'GROK',color:'#ffad62',dark:'#bd6630',symbol:'✺',style:'raiders',aggression:1.0}
 ];
+const tribeHomes = [22, 76, 130, 184];
+const tribeData = tribeDefs.map((t,i)=>({
+  homeX:tribeHomes[i],wood:8,stone:5,ore:0,kills:0,losses:0,level:1,
+  structures:0,territory:12,target:(i+1)%4,raidCooldown:0
+}));
 const tools = {pickaxe:0,sword:0,axe:0,shovel:0,hoe:0};
 const world = Array.from({length:W},()=>Array(H).fill(AIR)), surface = Array(W).fill(26);
 let selected=0, zoom=1, paused=false, speed=1, day=1, clock=480, frame=0, oreMined=0, builds=0, filter='all', selectedAgent=null, follow=true, underground=false;
@@ -58,23 +63,38 @@ function generate(){
 }
 generate();
 const agents=[];
+const agentNames=['Nova','Pixel','Echo','Atlas'];
 tribeDefs.forEach((t,ti)=>{
- for(let i=0;i<4;i++){let x=(18+ti*47+i*3)*BASE;agents.push({id:ti+'-'+i,name:t.name+' '+['Nova','Pixel','Echo','Atlas'][i],tribe:ti,x,y:ground(x)-BASE*2,vx:0,vy:0,hp:100,hunger:90+rnd(0,10),wood:0,stone:0,ore:0,state:'Installation',goal:0,face:1,rest:0,score:0});}
+ const home=tribeHomes[ti];
+ for(let i=0;i<4;i++){
+  const tile=home+[-2,0,2,4][i],x=tile*BASE;
+  agents.push({
+   id:ti+'-'+i,name:t.name+' '+agentNames[i],tribe:ti,role:['mineur','récolteur','bâtisseur','garde'][i],
+   x,y:ground(x)-BASE*2,vx:0,vy:0,hp:100,hunger:100,wood:0,stone:0,ore:0,
+   state:'Prêt à partir',face:1,rest:0,score:0,kills:0,goalX:x,goalY:0,targetX:null,targetY:null,
+   job:'idle',jobTimer:0,thinkTimer:rnd(1,18),work:0,attackCooldown:0,flash:0,
+   homeX:home*BASE,targetTribe:null,raidUntil:0,dead:false
+  });
+ }
 });
 player.y=ground(player.x)-BASE*2;
+let lastRaidDay=1,lastDaySeen=1,warActive=false,warTicker=0;
 function loadSave(){
  try{
-  const raw=localStorage.getItem('mincraft2d-save');if(!raw)return;
+  const raw=localStorage.getItem('mincraft2d-save-v2');if(!raw)return;
   const data=JSON.parse(raw);
   if(!data.world||data.world.length!==W)return;
   for(let x=0;x<W;x++)if(Array.isArray(data.world[x]))world[x]=data.world[x].slice(0,H);
   Object.assign(inv,data.inv||{});Object.assign(tools,data.tools||{});Object.assign(player,data.player||{});
   if(Array.isArray(data.agents)&&data.agents.length===agents.length)agents.forEach((a,i)=>Object.assign(a,data.agents[i]));
+  if(Array.isArray(data.tribeData)&&data.tribeData.length===tribeData.length)tribeData.forEach((t,i)=>Object.assign(t,data.tribeData[i]));
   day=data.day||1;clock=Number.isFinite(data.clock)?data.clock:clock;oreMined=data.oreMined||0;builds=data.builds||0;
+  lastRaidDay=data.lastRaidDay||1;warActive=!!data.warActive;
+  agents.forEach(a=>{a.thinkTimer=Math.min(a.thinkTimer||0,20);a.dead=a.hp<=0;});
  }catch(error){console.warn('Sauvegarde locale ignorée',error);}
 }
 function saveGame(){
- try{localStorage.setItem('mincraft2d-save',JSON.stringify({world,inv,tools,player,agents,day,clock,oreMined,builds}));}
+ try{localStorage.setItem('mincraft2d-save-v2',JSON.stringify({world,inv,tools,player,agents,tribeData,day,clock,oreMined,builds,lastRaidDay,warActive}));}
  catch(error){console.warn('Sauvegarde impossible',error);}
 }
 loadSave();
