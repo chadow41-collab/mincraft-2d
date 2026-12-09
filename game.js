@@ -69,7 +69,7 @@ tribeDefs.forEach((t,ti)=>{
  for(let i=0;i<4;i++){
   const tile=home+[-2,0,2,4][i],x=tile*BASE;
   agents.push({
-   id:ti+'-'+i,name:t.name+' '+agentNames[i],tribe:ti,role:['mineur','récolteur','bâtisseur','garde'][i],
+   id:ti+'-'+i,name:t.name+' '+agentNames[i],tribe:ti,leader:i===0,role:['mineur','récolteur','bâtisseur','garde'][i],
    x,y:ground(x)-BASE*2,vx:0,vy:0,hp:100,hunger:100,wood:0,stone:0,ore:0,
    state:'Prêt à partir',face:1,rest:0,score:0,kills:0,goalX:x,goalY:0,targetX:null,targetY:null,
    job:'idle',jobTimer:0,thinkTimer:rnd(1,18),work:0,attackCooldown:0,flash:0,
@@ -123,7 +123,7 @@ function cardUpdate(){
  $('#tribe-list').innerHTML=tribeDefs.map((t,i)=>{
   const members=agents.filter(a=>a.tribe===i&&a.hp>0),stats=tribeData[i];
   const score=agents.filter(a=>a.tribe===i).reduce((s,a)=>s+a.score,0)+stats.kills*18+stats.level*12;
-  const subtitle=members.length+'/4 vivants · '+stats.kills+' KO · niv. '+stats.level;
+  const subtitle=members.length+'/4 vivants · '+stats.kills+' élim. · niv. '+stats.level;
   return '<div class="tribe-card '+(selectedAgent&&selectedAgent.tribe===i?'active':'')+'" data-tribe="'+i+'" style="--tribe:'+t.color+'"><div class="tribe-avatar">'+(members.length?'':'☠')+t.symbol+'</div><div class="tribe-meta"><b>'+t.name+'</b><small>'+subtitle+'</small></div><div class="tribe-score">'+score+'<small>score</small></div></div>';
  }).join('');
 }
@@ -135,7 +135,7 @@ function updateHud(){
  $('#hotbar').innerHTML=hotbar.map((id,i)=>'<div class="slot '+(selected===i?'selected':'')+'" data-slot="'+i+'"><span class="slot-key">'+(i+1)+'</span><span class="slot-icon">'+defs[id][2]+'</span><span class="slot-count">'+(inv[id]||0)+'</span></div>').join('');
  const a=selectedAgent;
  $('#selected-avatar').textContent=a?tribeDefs[a.tribe].symbol:'✦';$('#selected-name').textContent=a?a.name:'Explorateur';
- $('#selected-state').textContent=a?a.state:'Joueur · niveau 1';
+ $('#selected-state').textContent=a?(a.leader?'★ CHEF · ':'')+a.role.toUpperCase()+' · '+a.state:'Joueur · niveau 1';
  $('#health-bar').style.width=(a?a.hp:player.hp)+'%';$('#health-value').textContent=Math.round(a?a.hp:player.hp)+'%';
  $('#hunger-bar').style.width=(a?a.hunger:player.hunger)+'%';$('#hunger-value').textContent=Math.round(a?a.hunger:player.hunger)+'%';
  $('#zoom-label').textContent=Math.round(zoom*100)+'%';
@@ -187,6 +187,15 @@ function drawCharacter(a,x,y,isPlayer=false){
  ctx.fillStyle='#182234';ctx.fillRect(6*u,4*u,1.3*u,1.3*u);ctx.fillRect(10*u,4*u,1.3*u,1.3*u);
  ctx.fillStyle='#fff';ctx.fillRect(6*u,4*u,.5*u,.5*u);ctx.fillRect(10*u,4*u,.5*u,.5*u);
  ctx.fillStyle=t.color;ctx.fillRect(6*u,7*u,4*u,2*u);
+ // Each faction has its own tiny pixel insignia on the tunic.
+ if(!isPlayer){
+  ctx.fillStyle='#f7f0d4';ctx.fillRect(7*u,8*u,2*u,1*u);
+  if(a.tribe===0){ctx.fillStyle='#b9ffda';ctx.fillRect(7*u,6*u,2*u,1*u);}
+  if(a.tribe===1){ctx.fillStyle='#d3eeff';ctx.fillRect(7*u,7*u,2*u,2*u);}
+  if(a.tribe===2){ctx.fillStyle='#f0dbff';ctx.fillRect(7*u,6*u,2*u,2*u);}
+  if(a.tribe===3){ctx.fillStyle='#ffe0b0';ctx.fillRect(7*u,6*u,2*u,1*u);ctx.fillRect(6*u,7*u,1*u,1*u);}
+  if(a.leader){ctx.fillStyle='#ffd86d';ctx.fillRect(4*u,-2*u,8*u,2*u);ctx.fillRect(5*u,-3*u,2*u,2*u);ctx.fillRect(9*u,-3*u,2*u,2*u);}
+ }
  if(!isPlayer&&a.flash>0){ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(1*u,0,14*u,16*u);}
  if(!isPlayer&&(a.role==='raider'||a.state.startsWith('Combat'))){ctx.fillStyle='#c9d2dc';ctx.fillRect(13*u,8*u,2*u,7*u);ctx.fillStyle='#f8d77b';ctx.fillRect(12*u,7*u,4*u,2*u);}
  ctx.restore();
