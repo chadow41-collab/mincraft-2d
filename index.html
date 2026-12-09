@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101a2d">
+  <meta name="description" content="MINCRAFT 2D — un monde de blocs vivant où quatre tribus d'IA construisent, minent et s'affrontent.">
+  <title>MINCRAFT 2D — Les tribus IA</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-mark">M<span>2D</span></div>
+      <div class="brand-copy"><strong>MINCRAFT 2D</strong><small>LES TRIBUS IA · MONDE VIVANT</small></div>
+      <div class="top-spacer"></div>
+      <div class="world-stat"><span class="stat-icon">☀</span><div><small>JOUR</small><b id="day-count">1</b></div></div>
+      <div class="world-stat"><span class="stat-icon">◷</span><div><small>HORLOGE</small><b id="clock">08:00</b></div></div>
+      <div class="world-stat"><span class="stat-icon">◈</span><div><small>POPULATION</small><b id="population">16</b></div></div>
+      <button id="pause-btn" class="primary-btn">Ⅱ PAUSE</button>
+      <button id="speed-btn" class="ghost-btn" title="Changer la vitesse">1×</button>
+    </header>
+
+    <main class="main-layout">
+      <aside class="left-panel panel">
+        <div class="panel-heading"><div><small class="eyebrow">FACTIONS</small><h2>Les tribus</h2></div><span class="live-dot">SIMULATION</span></div>
+        <div id="tribe-list" class="tribe-list"></div>
+        <div class="panel-divider"></div>
+        <div class="panel-heading compact"><div><small class="eyebrow">MONDE</small><h3>État du terrain</h3></div></div>
+        <div class="world-info">
+          <div><span>Dimensions</span><b>220 × 56</b></div>
+          <div><span>Blocs découverts</span><b id="discovered">0 / 24</b></div>
+          <div><span>Minerais extraits</span><b id="ore-count">0</b></div>
+          <div><span>Constructions</span><b id="build-count">0</b></div>
+        </div>
+        <div class="panel-divider"></div>
+        <div class="panel-heading compact"><div><small class="eyebrow">COMMANDES</small><h3>Comment jouer</h3></div></div>
+        <div class="help-list">
+          <div><kbd>A</kbd><kbd>D</kbd><span>Déplacer le joueur</span></div>
+          <div><kbd>W</kbd><span>Sauter</span></div>
+          <div><kbd>1–9</kbd><span>Choisir un bloc</span></div>
+          <div><kbd>Clic</kbd><span>Casser un bloc</span></div>
+          <div><kbd>Clic droit</kbd><span>Poser un bloc</span></div>
+          <div><kbd>Molette</kbd><span>Zoomer / dézoomer</span></div>
+        </div>
+        <div class="left-footer"><span class="pulse"></span> Les habitants jouent automatiquement</div>
+      </aside>
+
+      <section class="game-column">
+        <div class="game-toolbar panel">
+          <div class="tool-group"><span class="toolbar-label">VUE</span><button class="tool-btn active" id="view-world">🌍 Monde</button><button class="tool-btn" id="view-underground">⛏ Sous-sol</button></div>
+          <div class="toolbar-separator"></div>
+          <div class="tool-group"><button class="tool-btn" id="zoom-out" aria-label="Dézoomer">−</button><span id="zoom-label" class="zoom-label">100%</span><button class="tool-btn" id="zoom-in" aria-label="Zoomer">+</button></div>
+          <div class="toolbar-separator"></div>
+          <div class="tool-group"><span class="toolbar-label">CAMÉRA</span><button class="tool-btn" id="follow-btn">◎ Suivre joueur</button></div>
+          <div class="toolbar-spacer"></div>
+          <button class="tool-btn" id="event-btn">✦ Événement</button>
+        </div>
+
+        <div class="canvas-wrap panel">
+          <canvas id="game" aria-label="Monde de jeu Minecraft 2D"></canvas>
+          <div class="canvas-overlay overlay-top-left"><span class="overlay-tag"><i></i> MONDE ACTIF</span><span id="weather-tag" class="weather-tag">☀ Clair</span></div>
+          <div class="canvas-overlay overlay-bottom-left"><span id="camera-coords">X: 0 · Y: 0</span><span class="overlay-sep">/</span><span>GRAINE #2048</span></div>
+          <div class="canvas-overlay overlay-bottom-right"><span class="mini-key">ESC</span> Pause</div>
+          <div id="toast" class="toast" aria-live="polite"></div>
+        </div>
+
+        <div class="bottom-dock panel">
+          <div class="inventory-head"><div><small class="eyebrow">SAC À DOS</small><strong>Blocs & outils</strong></div><div class="inventory-note">Sélectionne un emplacement puis clique sur le terrain</div></div>
+          <div id="hotbar" class="hotbar"></div>
+          <div class="craft-row"><span class="craft-label">FABRICATION RAPIDE</span><button class="craft-btn" data-craft="planks">▤ Planches <small>1 bois → 4</small></button><button class="craft-btn" data-craft="torch">♨ Torches <small>1 charbon + 1 bois</small></button><button class="craft-btn" data-craft="pickaxe">⚒ Pioche pierre <small>3 pierre + 2 bois</small></button><button class="craft-btn" data-craft="sword">⚔ Épée <small>2 fer + 1 bois</small></button></div>
+        </div>
+      </section>
+
+      <aside class="right-panel panel">
+        <div class="panel-heading"><div><small class="eyebrow">CENTRE DE CONTRÔLE</small><h2>Observatoire</h2></div><span class="observe-icon">◉</span></div>
+        <div class="selected-card" id="selected-card">
+          <div class="selected-avatar" id="selected-avatar">✦</div><div class="selected-copy"><small>UNITÉ SÉLECTIONNÉE</small><b id="selected-name">Explorateur</b><span id="selected-state">En observation</span></div>
+        </div>
+        <div class="unit-stats"><div><span>Vie</span><div class="stat-track"><i id="health-bar" class="health-fill"></i></div><b id="health-value">100%</b></div><div><span>Faim</span><div class="stat-track"><i id="hunger-bar" class="hunger-fill"></i></div><b id="hunger-value">100%</b></div></div>
+        <div class="panel-divider"></div>
+        <div class="panel-heading compact"><div><small class="eyebrow">TRANSMISSIONS</small><h3>Chat du monde</h3></div><span class="message-count" id="message-count">0</span></div>
+        <div class="chat-filters"><button class="filter-btn active" data-filter="all">Tout</button><button class="filter-btn" data-filter="ChatGPT">ChatGPT</button><button class="filter-btn" data-filter="Gemini">Gemini</button><button class="filter-btn" data-filter="Claude">Claude</button><button class="filter-btn" data-filter="Grok">Grok</button></div>
+        <div class="chat-feed" id="chat-feed" aria-live="polite"></div>
+        <form id="chat-form" class="chat-form"><input id="chat-input" type="text" maxlength="120" placeholder="Écrire au monde…" autocomplete="off"><button type="submit" aria-label="Envoyer">➤</button></form>
+        <div class="chat-foot"><span class="pulse"></span> Chat local · messages simulés</div>
+      </aside>
+    </main>
+    <footer class="statusbar"><span>MINCRAFT 2D <b>v1.0</b></span><span id="status-message">Le monde vient de naître. Les tribus s'installent…</span><span>FAIT POUR EXPLORER <b>◆</b></span></footer>
+  </div>
+  <script src="game.js"></script>
+</body>
+</html>
